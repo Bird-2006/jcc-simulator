@@ -1,3 +1,4 @@
+import { Research } from "./Research";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { create } from "zustand";
@@ -425,6 +426,10 @@ function App() {
             </svg>
           </section>
           <section className="controls">
+            <small>
+              近似模型 · 仅普攻 {unknown.length} 名 ·
+              未计装备被动、控制及未支持羁绊
+            </small>
             {film ? (
               <>
                 <div className="line">
@@ -747,7 +752,9 @@ function App() {
         {stats[1] && (
           <em>
             蓝方相对基准变化　
-            {(((stats[0].wins - stats[1].wins) * 100) / stats[0].n).toFixed(2)}{" "}
+            {(((stats[0].wins - stats[1].wins) * 100) / stats[0].n).toFixed(
+              2,
+            )}{" "}
             个百分点
           </em>
         )}
@@ -797,6 +804,7 @@ function App() {
           </p>
         )}
       </section>
+      <Research s={s} base={base} stats={stats} />
     </main>
   );
 }
