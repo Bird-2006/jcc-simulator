@@ -1,3 +1,5 @@
+import { Art } from "./Art";
+import { avatar, gear, point, Overlay, Ranking } from "./visual";
 import InlineWorker from "./worker.ts?worker&inline";
 import { Coverage, Skill } from "./Skill";
 import { passiveItems } from "./profiles";
@@ -33,6 +35,7 @@ const db = () =>
 const percent = (p: number) => (100 * p).toFixed(1) + "%";
 const costColors = ["", "#b8c6cb", "#5bdcaa", "#72b1ff", "#c895ff", "#ffca70"];
 function App() {
+  const [, redraw] = useState(0);
   const s = store((x) => x.s),
     v = pack(s),
     a = team(s, true),
@@ -61,6 +64,7 @@ function App() {
   const units = [...a.members, ...b.members],
     focus = units.find((u) => u.id === pos);
   const [experiment, allow] = useState(false);
+  const [fx, setFx] = useState(true);
   const [skillOnly, setSkillOnly] = useState(false);
   const [modeled, filterModeled] = useState(false);
   const unknown = units.filter((u) => !u.estimate && !spells.includes(u.name));
@@ -251,6 +255,7 @@ function App() {
           </label>
         </div>
       </header>
+      <Art refresh={() => redraw((n) => n + 1)} />
       {msg && (
         <div role="status" className="notice">
           {msg}
@@ -314,7 +319,10 @@ function App() {
                   className={brush === h.name ? "active" : ""}
                   onClick={() => setBrush(brush === h.name ? "" : h.name)}
                 >
-                  <b style={{ color: costColors[h.cost] }}>{h.cost}</b>
+                  <div className="mini" style={{ color: costColors[h.cost] }}>
+                    <img src={avatar(h.name)} alt="" />
+                    <i>{h.cost}</i>
+                  </div>
                   <span>
                     {h.name}
                     <small>{h.tags.join(" · ")}</small>
@@ -333,7 +341,11 @@ function App() {
                 style={{ order: i * 2 }}
               >
                 <strong>
-                  {i ? "蓝方" : "红方"}　{side.members.length} 人
+                  {i ? "蓝方" : "红方"}　
+                  {frame
+                    ? frame.units.filter((u) => u.hp && u.side === !!i).length
+                    : side.members.length}{" "}
+                  人
                 </strong>
                 　{side.cost} 金
                 <span>
@@ -352,6 +364,7 @@ function App() {
             ))}
             <svg
               viewBox="0 0 750 724"
+              className="board"
               style={{ order: 1 }}
               onDragOver={(e) => e.preventDefault()}
               aria-label="双方站位"
@@ -395,7 +408,27 @@ function App() {
                         <title>
                           {u.name} · {u.hp}/{u.cap} · {u.items.join(" ")}
                         </title>
-                        <foreignObject x="-46" y="-36" width="92" height="72">
+                        <foreignObject x="-48" y="-50" width="96" height="100">
+                          {playing &&
+                            film &&
+                            tick > 0 &&
+                            (() => {
+                              const prev = film.frames[tick - 1].units.find(
+                                (a) => a.id === u.id,
+                              );
+                              if (!prev || prev.p === p) return null;
+                              const [ox, oy] = point(prev.p);
+                              return (
+                                <animateTransform
+                                  key={tick}
+                                  attributeName="transform"
+                                  type="translate"
+                                  from={ox - x + " " + (oy - y)}
+                                  to="0 0"
+                                  dur={0.21 / speed + "s"}
+                                />
+                              );
+                            })()}
                           <div
                             className="token"
                             draggable={!film}
@@ -405,6 +438,12 @@ function App() {
                             }}
                             onDragEnd={() => (drag.current = null)}
                           >
+                            <img
+                              className="face"
+                              src={avatar(u.name)}
+                              draggable={false}
+                              alt=""
+                            />
                             <strong>
                               {film && u.stun > tick
                                 ? "眩晕"
@@ -415,29 +454,60 @@ function App() {
                                     : "★".repeat(u.star)}
                             </strong>
                             <span>{u.name.slice(0, 4)}</span>
-                            <small>
-                              {film
-                                ? u.hp + (u.shield ? " +" + u.shield : "")
-                                : u.items.map((n) => n[0]).join(" ") || "·"}
-                            </small>
+                            <div className="equipment">
+                              {u.items.map((n, i) => (
+                                <img
+                                  key={i}
+                                  title={n}
+                                  alt={n}
+                                  src={gear(n)}
+                                  draggable={false}
+                                />
+                              ))}
+                            </div>
                           </div>
                         </foreignObject>
-                        <rect
-                          x="-29"
-                          y="32"
-                          width={(58 * u.hp) / u.cap}
-                          height="4"
-                          fill="currentColor"
-                        />
-                        {film && (
+                        <g pointerEvents="none">
                           <rect
-                            x="-29"
-                            y="38"
-                            width={(58 * u.mp) / (u.max || 1)}
-                            height="3"
-                            fill="#88aeff"
+                            x="-34"
+                            y="-42"
+                            width="68"
+                            height="12"
+                            rx="3"
+                            fill="#020913"
                           />
-                        )}
+                          <rect
+                            x="-32"
+                            y="-40"
+                            width={
+                              (64 * u.hp) / Math.max(u.cap, u.hp + u.shield)
+                            }
+                            height="5"
+                            fill={color}
+                          />
+                          {u.shield > 0 && (
+                            <rect
+                              x={
+                                -32 +
+                                (64 * u.hp) / Math.max(u.cap, u.hp + u.shield)
+                              }
+                              y="-40"
+                              width={
+                                (64 * u.shield) /
+                                Math.max(u.cap, u.hp + u.shield)
+                              }
+                              height="5"
+                              fill="white"
+                            />
+                          )}
+                          <rect
+                            x="-32"
+                            y="-34"
+                            width={(64 * u.mp) / (u.max || 1)}
+                            height="2.8"
+                            fill="#7da6ff"
+                          />
+                        </g>
                       </>
                     ) : (
                       <circle r="2.5" fill="#42586d" />
@@ -445,9 +515,25 @@ function App() {
                   </g>
                 );
               })}
+              {film && fx && (
+                <Overlay
+                  frames={film.frames}
+                  tick={tick}
+                  playing={playing}
+                  speed={speed}
+                />
+              )}
             </svg>
           </section>
           <section className="controls">
+            <label className="toggle fx">
+              <input
+                type="checkbox"
+                checked={fx}
+                onChange={(e) => setFx(e.target.checked)}
+              />
+              战斗特效
+            </label>
             <small>
               实验模型 · {units.length - unknown.length}/{units.length}{" "}
               枚有技能估算 · 未经实战验证
@@ -575,6 +661,7 @@ function App() {
           </section>
         </div>
         <aside>
+          {frame && <Ranking frame={frame} />}
           <section>
             <h2>
               棋子详情{" "}
@@ -583,6 +670,7 @@ function App() {
             {focus ? (
               <>
                 <h3>
+                  <img className="portrait" src={avatar(focus.name)} alt="" />
                   {focus.name}{" "}
                   <em>
                     {focus.estimate
@@ -653,6 +741,7 @@ function App() {
                       })
                     }
                   >
+                    <img src={gear(n)} className="gear" alt="" />
                     {n} ×
                   </button>
                 ))}
@@ -679,6 +768,25 @@ function App() {
                     </option>
                   ))}
                 </select>
+                <details className="mt-2">
+                  <summary>图标选装</summary>
+                  <div className="equip-grid">
+                    {v.items.map((e) => (
+                      <button
+                        title={e.name}
+                        aria-label={"装备" + e.name}
+                        key={e.name}
+                        disabled={!!film || busy || focus.items.length >= 3}
+                        onClick={() =>
+                          update({ ...focus, items: [...focus.items, e.name] })
+                        }
+                      >
+                        <img alt="" src={gear(e.name)} />
+                        {e.name}
+                      </button>
+                    ))}
+                  </div>
+                </details>
               </>
             ) : (
               <p>点击棋盘上的棋子查看属性。</p>

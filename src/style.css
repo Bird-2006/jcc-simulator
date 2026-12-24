@@ -358,3 +358,160 @@ td:first-child {
 .events {
   height: 185px;
 }
+.mini {
+  position: relative;
+  width: 40px;
+  flex: none;
+}
+.mini img,
+.portrait,
+.ranking img {
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  width: 40px;
+  display: inline-block;
+  vertical-align: middle;
+}
+.mini i {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  background: #0b1522;
+  font: 700 11px/15px system-ui;
+  border: 1px solid currentColor;
+  width: 16px;
+  border-radius: 6px;
+  text-align: center;
+}
+.portrait {
+  margin-right: 8px;
+  color: #77d8d2;
+}
+.gear {
+  width: 22px;
+  display: inline-block;
+  margin-right: 5px;
+}
+.board {
+  overflow: visible;
+}
+.token {
+  position: relative;
+  display: block;
+  text-align: center;
+}
+.token > * {
+  pointer-events: none;
+  position: absolute;
+}
+.token .face {
+  width: 62px;
+  left: 17px;
+  top: 20px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 3px 10px #0009;
+}
+.token strong,
+.token span {
+  left: 0;
+  width: 100%;
+  text-shadow:
+    0 1px 2px black,
+    0 0 4px #000;
+}
+.token strong {
+  top: 17px;
+  font-size: 14px;
+  color: #ffdf85;
+}
+.token span {
+  top: 62px;
+  font-size: 17px;
+  line-height: 19px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #071320e8 20% 80%,
+    transparent
+  );
+}
+.equipment {
+  display: flex;
+  left: 0;
+  top: 81px;
+  justify-content: center;
+  width: 100%;
+  gap: 1px;
+}
+.equipment img {
+  width: 19px;
+  height: 19px;
+}
+.fx {
+  float: right;
+  margin: 0 0 5px 6px;
+}
+.controls > .line {
+  clear: both;
+}
+.ranking > div {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 9px;
+  margin: 9px 0;
+  font-size: 13px;
+}
+.ranking img {
+  width: 34px;
+}
+.meter {
+  height: 4px;
+  background: #071221;
+  margin-top: 4px;
+}
+.meter div {
+  height: 100%;
+  background: currentColor;
+  transition: width 0.15s;
+}
+@media (max-width: 800px) {
+  .mini,
+  .mini img {
+    width: 32px;
+  }
+  .token span {
+    font-size: 20px;
+  }
+  .board {
+    margin: 6px auto;
+  }
+}
+.art {
+  font-size: 12px;
+  margin: -10px 0 12px;
+}
+.art summary {
+  color: #9fb1c4;
+}
+.art button {
+  margin: 0 10px;
+}
+.equip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-height: 240px;
+  overflow: auto;
+  gap: 4px;
+  margin-top: 6px;
+}
+.equip-grid button {
+  font-size: 11px;
+  white-space: normal;
+  padding: 4px;
+}
+.equip-grid img {
+  width: 32px;
+  margin: 0 auto 3px;
+}

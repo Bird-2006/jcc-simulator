@@ -1,6 +1,7 @@
-import { dist, type Actor } from "./model";
+import { dist, type Actor, type Cue } from "./model";
 import { spells } from "./profiles";
 type Context = {
+  emit?: (cue: Cue) => void;
   u: Actor;
   t: number;
   foes: Actor[];
@@ -16,6 +17,7 @@ export function resolveAction({
   alive,
   rand,
   log,
+  emit,
   label,
 }: Context) {
   const k = u.star - 1,
@@ -27,6 +29,7 @@ export function resolveAction({
     if (amount > 0 && v.hp) {
       v.hp += amount;
       u.heal += amount;
+      emit?.({ from: u.p, to: v.p, kind: "heal", amount });
       log?.(label(u) + " 治疗 " + label(v) + " +" + amount);
     }
   }
@@ -37,6 +40,7 @@ export function resolveAction({
     v.shields.sort((a, b) => a.end - b.end);
     v.shield += value;
     u.shieldGiven += value;
+    emit?.({ from: u.p, to: v.p, kind: "shield", amount: value });
     log?.(label(u) + " → " + label(v) + " 护盾 +" + value);
   }
   function stun(v: Actor, seconds = 1.5) {
@@ -45,6 +49,7 @@ export function resolveAction({
       log?.(label(v) + " 免控");
       return;
     }
+    emit?.({ from: v.p, to: v.p, kind: "stun", amount: 0 });
     v.stun = Math.max(v.stun, t + seconds * 4);
     log?.(label(v) + " 眩晕 " + seconds + " 秒");
   }
@@ -83,6 +88,8 @@ export function resolveAction({
     }
     const amount = Math.min(v.hp, remaining);
     v.hp -= amount;
+    emit?.({ from: u.p, to: v.p, kind: skill ? "spell" : "hit", amount, crit });
+    if (!v.hp) emit?.({ from: v.p, to: v.p, kind: "death", amount: 0 });
     v.taken += amount;
     u.dmg += amount;
     if (skill) u.skillDmg += amount;
@@ -110,6 +117,7 @@ export function resolveAction({
     if (custom) return;
     if (u.name === "凯南" && t % 4 === 0 && around(u).length) {
       u.casts++;
+      emit?.({ from: u.p, to: u.p, kind: "cast", amount: 0 });
       log?.(label(u) + " 周期触发");
       for (const v of around(u)) hit(v, [12, 18, 30][k]);
     }
@@ -134,6 +142,7 @@ export function resolveAction({
       u.hits++;
       if (!custom && u.name === "纳尔" && u.hits % 3 === 0) {
         u.casts++;
+        emit?.({ from: u.p, to: u.p, kind: "cast", amount: 0 });
         log?.(label(u) + " 第三击");
         hit(target, [120, 180, 270][k], false);
         u.as += 0.09 * u.baseSpeed * u.ap;
@@ -155,6 +164,7 @@ export function resolveAction({
     }
     u.mp = 0;
     u.casts++;
+    emit?.({ from: u.p, to: u.p, kind: "cast", amount: 0 });
     log?.(label(u) + (custom ? " 自定义" : "") + " 施法 #" + u.casts);
     if (custom) {
       heal(u, custom.heal * u.ap);

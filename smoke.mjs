@@ -59,6 +59,18 @@ try {
   await btn("▶　单局推演").click();
   await btn("暂停").click();
   await btn("下一步").click();
+  await page.locator(".ranking").waitFor();
+  for (
+    let i = 0;
+    i < 80 && !(await page.locator('[data-effect="spell"]').count());
+    i++
+  )
+    await btn("下一步").click();
+  assert(await page.locator('[data-effect="spell"]').count());
+  await page.screenshot({ path: "output/playwright/fight.png" });
+  await page.getByLabel("战斗特效").uncheck();
+  assert.equal(await page.locator("[data-effect]").count(), 0);
+  await page.getByLabel("战斗特效").check();
   await page.getByLabel("时间轴").press("End");
   await btn("重播").waitFor();
   await btn("布阵").click();

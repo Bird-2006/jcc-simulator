@@ -178,12 +178,25 @@ export function dist(a: number, b: number) {
 export const cells = Array.from({ length: 56 }, (_, i) => i);
 const near = cells.map((p) => cells.filter((t) => dist(p, t) === 1));
 export type Actor = ReturnType<typeof team>["members"][number];
-export type Frame = { t: number; units: Actor[]; events: string[] };
+export type Cue = {
+  from: number;
+  to: number;
+  kind: "hit" | "spell" | "heal" | "shield" | "cast" | "death" | "stun";
+  amount: number;
+  crit?: boolean;
+};
+export type Frame = {
+  cues: Cue[];
+  t: number;
+  units: Actor[];
+  events: string[];
+};
 export function run(s: Plan, seed = s.seed, record = true) {
   const units = [...team(s, true).members, ...team(s, false).members].sort(
     (a, b) => a.id - b.id,
   );
   const frames: Frame[] = [];
+  let cues: Cue[] = [];
   let events: string[] = [],
     t = 0;
   const rand = () => {
@@ -195,6 +208,7 @@ export function run(s: Plan, seed = s.seed, record = true) {
   const snap = () => {
     if (record)
       frames.push({
+        cues,
         t,
         events,
         units: units.map((u) => ({
@@ -203,6 +217,7 @@ export function run(s: Plan, seed = s.seed, record = true) {
         })),
       });
     events = [];
+    cues = [];
   };
   const alive = (side: boolean) =>
     units.filter((u) => u.side === side && u.hp > 0);
@@ -226,6 +241,7 @@ export function run(s: Plan, seed = s.seed, record = true) {
       if (!foes.length) break;
       u.mp = Math.min(u.max, u.mp + u.mana / 4);
       const action = resolveAction({
+        emit: record ? (cue: Cue) => cues.push(cue) : undefined,
         u,
         t,
         foes,

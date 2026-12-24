@@ -112,3 +112,17 @@ it("两版所有棋子和装备均能输出有限值", () => {
         ).toBe(true);
     }
 });
+it("回放特效的目标和累计伤害与结算一致", () => {
+  const r = run(example);
+  const cues = r.frames.flatMap((f) => f.cues);
+  expect(
+    cues.every((c) => cells.includes(c.from) && cells.includes(c.to)),
+  ).toBe(true);
+  expect(
+    cues
+      .filter((c) => c.kind === "spell" || c.kind === "hit")
+      .reduce((n, c) => n + c.amount, 0),
+  ).toBe(r.units.reduce((n, u) => n + u.dmg, 0));
+  expect(cues.some((c) => c.kind === "shield")).toBe(true);
+  expect(cues.some((c) => c.kind === "death")).toBe(true);
+});
