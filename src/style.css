@@ -329,3 +329,32 @@ td:first-child {
     width: 40%;
   }
 }
+.skill,
+.coverage {
+  border-left: 2px solid #5dcaba;
+  background: #0d1a27;
+  padding: 9px 11px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.skill input[type="number"] {
+  display: block;
+  width: 100%;
+  padding: 4px;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #f6cf91;
+  cursor: pointer;
+}
+.toggle input {
+  width: 16px;
+  height: 16px;
+}
+.events {
+  height: 185px;
+}

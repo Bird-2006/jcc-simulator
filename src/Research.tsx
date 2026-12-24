@@ -1,3 +1,5 @@
+import InlineWorker from "./calibration.ts?worker&inline";
+import { gaps } from "./model";
 import { useState } from "react";
 import type { Plan } from "./model";
 import type { Stats } from "./batch";
@@ -32,7 +34,10 @@ export function Research({
             onClick={() =>
               download(
                 {
-                  model: "0.1.0",
+                  model: "0.2.0",
+                  experimental: true,
+                  warning: "未经实战校准，仅用于模型比较",
+                  coverage: base ? [gaps(s), gaps(base)] : [gaps(s)],
                   plans: base ? [s, { ...base, seed: s.seed }] : [s],
                   stats,
                 },
@@ -66,10 +71,7 @@ export function Research({
               if (!f) return;
               lock(true);
               set("正在检查…");
-              const w = new Worker(
-                new URL("./calibration.ts", import.meta.url),
-                { type: "module" },
-              );
+              const w = new InlineWorker();
               function done(note: string) {
                 set(note);
                 lock(false);

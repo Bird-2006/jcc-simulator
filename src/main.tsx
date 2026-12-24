@@ -1,3 +1,6 @@
+import InlineWorker from "./worker.ts?worker&inline";
+import { Coverage, Skill } from "./Skill";
+import { passiveItems } from "./profiles";
 import { Research } from "./Research";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -57,11 +60,10 @@ function App() {
     last = (film?.frames.length || 1) - 1;
   const units = [...a.members, ...b.members],
     focus = units.find((u) => u.id === pos);
-  const unknown = [
-    ...new Set(
-      units.filter((u) => !spells.includes(u.name)).map((u) => u.name),
-    ),
-  ];
+  const [experiment, allow] = useState(false);
+  const [skillOnly, setSkillOnly] = useState(false);
+  const [modeled, filterModeled] = useState(false);
+  const unknown = units.filter((u) => !u.estimate && !spells.includes(u.name));
   const ready = !!(a.members.length && b.members.length);
   useEffect(() => {
     db()
@@ -92,6 +94,7 @@ function App() {
   function change(next: Plan) {
     try {
       validate(next);
+      allow(false);
       stop();
       edit();
       show([]);
@@ -102,10 +105,13 @@ function App() {
     }
   }
   function update(u: Unit) {
-    const { name, p, star, items } = u;
+    const { name, p, star, items, estimate } = u;
     change({
       ...s,
-      units: [...s.units.filter((x) => x.p !== p), { name, p, star, items }],
+      units: [
+        ...s.units.filter((x) => x.p !== p),
+        { name, p, star, items, estimate },
+      ],
     });
     select(p);
   }
@@ -142,6 +148,7 @@ function App() {
     notify("");
   }
   function compute() {
+    if (!experiment) return;
     if (!ready || !Number.isInteger(count) || count < 1 || count > 10000) {
       notify("请填写 1 到 10000 的整数");
       return;
@@ -150,9 +157,7 @@ function App() {
     show([]);
     notify("");
     report(0);
-    const w = new Worker(new URL("./worker.ts", import.meta.url), {
-      type: "module",
-    });
+    const w = new InlineWorker();
     worker.current = w;
     w.onmessage = ({ data }) => {
       if (data.results) {
@@ -285,8 +290,17 @@ function App() {
               <option key={n}>{n}</option>
             ))}
           </select>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={modeled}
+              onChange={(e) => filterModeled(e.target.checked)}
+            />
+            仅看内置技能 · {spells.length} 名
+          </label>
           <div className="list">
             {v.heroes
+              .filter((h) => !modeled || spells.includes(h.name))
               .filter(
                 (h) =>
                   (!cost || cost === h.cost) &&
@@ -391,7 +405,15 @@ function App() {
                             }}
                             onDragEnd={() => (drag.current = null)}
                           >
-                            <strong>{"★".repeat(u.star)}</strong>
+                            <strong>
+                              {film && u.stun > tick
+                                ? "眩晕"
+                                : film && u.slow > tick
+                                  ? "减速"
+                                  : film && u.weak > tick
+                                    ? "弱化"
+                                    : "★".repeat(u.star)}
+                            </strong>
                             <span>{u.name.slice(0, 4)}</span>
                             <small>
                               {film
@@ -427,8 +449,8 @@ function App() {
           </section>
           <section className="controls">
             <small>
-              近似模型 · 仅普攻 {unknown.length} 名 ·
-              未计装备被动、控制及未支持羁绊
+              实验模型 · {units.length - unknown.length}/{units.length}{" "}
+              枚有技能估算 · 未经实战验证
             </small>
             {film ? (
               <>
@@ -522,11 +544,32 @@ function App() {
                     <option>100</option>
                     <option>1000</option>
                   </datalist>
-                  <button disabled={!ready} onClick={busy ? stop : compute}>
+                  <button
+                    disabled={!ready || (!busy && !experiment)}
+                    onClick={busy ? stop : compute}
+                  >
                     {busy ? "取消 " + progress + "%" : "批量估算"}
                   </button>
                 </div>
                 {!ready && <p>双方至少各放置一名棋子。</p>}
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={experiment}
+                    onChange={(e) => {
+                      allow(e.target.checked);
+                      show([]);
+                    }}
+                  />
+                  开启实验估算 · 接受模型缺口，结果仅用于比较
+                </label>
+                {unknown.length > 0 && (
+                  <p className="rose">
+                    未建模，仅普攻：{unknown.map((u) => u.name).join("、")}
+                  </p>
+                )}
+                {base && <Coverage plan={base} title="基准覆盖情况" />}
               </>
             )}
           </section>
@@ -541,7 +584,13 @@ function App() {
               <>
                 <h3>
                   {focus.name}{" "}
-                  <em>{spells.includes(focus.name) ? "技能近似" : "仅普攻"}</em>
+                  <em>
+                    {focus.estimate
+                      ? "手填"
+                      : spells.includes(focus.name)
+                        ? "技能近似"
+                        : "仅普攻"}
+                  </em>
                 </h3>
                 <p>{focus.tags.join(" · ")}</p>
                 <div className="line">
@@ -582,6 +631,17 @@ function App() {
                     <span key={x}>{x}</span>
                   ))}
                 </div>
+                <Skill
+                  key={[
+                    focus.id,
+                    focus.name,
+                    s.version,
+                    JSON.stringify(focus.estimate),
+                  ].join("-")}
+                  unit={focus}
+                  update={update}
+                  disabled={!!film || busy}
+                />
                 {focus.items.map((n, i) => (
                   <button
                     disabled={!!film || busy}
@@ -628,11 +688,8 @@ function App() {
             <h2>
               模型覆盖 <em>近似估算</em>
             </h2>
-            <p>仅普攻　{unknown.join("、") || "无"}</p>
-            <p>
-              装备只计面板。✦
-              表示部分实现。其余羁绊仅计数，未计强化、控制及特殊机制。
-            </p>
+            <Coverage plan={s} title="当前阵容" />
+            <p>✦ 表示部分实现。未计强化、赛季特殊机制和完整弹道。</p>
             <details>
               <summary>双方羁绊与数据来源</summary>
               {[a, b].map((side, i) => (
@@ -649,6 +706,7 @@ function App() {
                     .join("　")}
                 </p>
               ))}
+              <p>装备被动近似　{passiveItems.join("、")}。</p>
               <p>
                 技能近似　{spells.join("、")}。职业近似　{supported.join("、")}
                 。同名只取首个可显示形态，未校验同池可用性。
@@ -712,6 +770,7 @@ function App() {
                 disabled={!ready || busy}
                 onClick={() => {
                   pin(base ? undefined : s);
+                  allow(false);
                   show([]);
                 }}
               >
@@ -728,7 +787,7 @@ function App() {
       </div>
       <section className="results">
         <h2>
-          对局报告 <small>模型结果不代表实际排位胜率</small>
+          实验对局报告 <small>模型结果不代表实际排位胜率</small>
         </h2>
         {stats.map((r, i) => (
           <div key={i} className="my-3">
@@ -759,45 +818,76 @@ function App() {
           </em>
         )}
         {film && (
-          <div className="events">
-            {film.frames
-              .slice(0, tick + 1)
-              .reverse()
-              .flatMap((f) =>
-                f.events.map((x, i) => (
-                  <div key={f.t + "-" + i}>
-                    {(f.t / 4).toFixed(2)}s　{x}
-                  </div>
-                )),
-              )}
-          </div>
+          <>
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={skillOnly}
+                onChange={(e) => setSkillOnly(e.target.checked)}
+              />
+              隐藏普攻记录
+            </label>
+            <div className="events">
+              {film.frames
+                .slice(0, tick + 1)
+                .reverse()
+                .flatMap((f) =>
+                  f.events
+                    .filter((x) => !skillOnly || !x.includes("普攻"))
+                    .map((x, i) => (
+                      <div key={f.t + "-" + i}>
+                        {(f.t / 4).toFixed(2)}s　{x}
+                      </div>
+                    )),
+                )}
+            </div>
+          </>
         )}
         {rows.length ? (
-          <table>
-            <thead>
-              <tr>
-                {["初始格 · 棋子", "输出", "承伤", "自疗", "存活秒"].map(
-                  (n) => (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ minWidth: 620 }}>
+              <thead>
+                <tr>
+                  {[
+                    "初始格 · 棋子",
+                    "输出",
+                    "承伤",
+                    "治疗",
+                    "存活秒",
+                    "施法/触发",
+                    "技能伤害",
+                    "发放护盾",
+                    "吸收",
+                  ].map((n) => (
                     <th key={n}>{n}</th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {[...rows]
-                .sort((x, y) => y.dmg - x.dmg)
-                .map((u) => (
-                  <tr key={u.p}>
-                    <td className={blue(u.p) ? "cyan" : "rose"}>
-                      {u.p + 1} · {u.name}
-                    </td>
-                    {[u.dmg, u.taken, u.heal, u.life].map((n, i) => (
-                      <td key={i}>{n.toFixed(i === 3 ? 2 : 0)}</td>
-                    ))}
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[...rows]
+                  .sort((x, y) => y.dmg - x.dmg)
+                  .map((u) => (
+                    <tr key={u.p}>
+                      <td className={blue(u.p) ? "cyan" : "rose"}>
+                        {u.p + 1} · {u.name}
+                      </td>
+                      {[
+                        u.dmg,
+                        u.taken,
+                        u.heal,
+                        u.life,
+                        u.casts,
+                        u.skillDmg,
+                        u.shieldGiven,
+                        u.absorbed,
+                      ].map((n, i) => (
+                        <td key={i}>{n.toFixed(i === 3 ? 2 : 0)}</td>
+                      ))}
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p>
             单局推演显示逐步事件，批量估算显示当前阵容的平均表现。置信区间仅反映抽样误差。

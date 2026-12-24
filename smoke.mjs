@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
@@ -13,7 +14,10 @@ try {
   page.setDefaultTimeout(12000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(server.resolvedUrls.local[0]);
+  if (process.argv.includes("--offline")) {
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL("dist/JCC.html").href);
+  } else await page.goto(server.resolvedUrls.local[0]);
   const btn = (name) => page.getByRole("button", { name, exact: true });
   const cell = (p) => page.locator('[data-cell="' + p + '"]');
   await cell(50).waitFor();
@@ -21,6 +25,14 @@ try {
     path: "output/playwright/desktop.png",
     fullPage: true,
   });
+  await page.getByLabel(/仅看内置技能/).check();
+  assert.equal(await page.locator(".list button").count(), 20);
+  await page.getByText("编辑技能估算参数").click();
+  await page.getByLabel("魔法基值").fill("150");
+  await btn("应用参数").click();
+  await page.getByText("手填技能 · 固定基值").waitFor();
+  await page.getByText("编辑技能估算参数").click();
+  await btn("恢复默认").click();
   await cell(50).locator(".token").dragTo(cell(53));
   assert.match(
     await cell(53)
@@ -39,6 +51,8 @@ try {
   await btn("固定基准").click();
   await btn("蓝镜像至红").click();
   await page.getByLabel("批量次数").fill("1000");
+  assert(await btn("批量估算").isDisabled());
+  await page.getByLabel(/开启实验估算/).check();
   await btn("批量估算").click();
   await page.getByText(/蓝方相对基准变化/).waitFor();
   console.log((await page.locator(".results").innerText()).slice(0, 220));

@@ -6,6 +6,10 @@ export function batch(s: Plan, n: number, progress: (i: number) => void) {
     taken: 0,
     heal: 0,
     life: 0,
+    casts: 0,
+    skillDmg: 0,
+    shieldGiven: 0,
+    absorbed: 0,
   }));
   let wins = 0,
     loss = 0,
@@ -19,7 +23,16 @@ export function batch(s: Plan, n: number, progress: (i: number) => void) {
     left += r.left;
     for (const u of r.units) {
       const row = rows.find((x) => x.p === u.id)!;
-      for (const key of ["dmg", "taken", "heal", "life"] as const)
+      for (const key of [
+        "dmg",
+        "taken",
+        "heal",
+        "life",
+        "casts",
+        "skillDmg",
+        "shieldGiven",
+        "absorbed",
+      ] as const)
         row[key] += u[key] / n;
     }
     if (i % 20 === 0) progress(i);

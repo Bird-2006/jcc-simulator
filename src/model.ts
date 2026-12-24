@@ -1,7 +1,16 @@
+import { validEstimate, spells, passiveItems, type Estimate } from "./profiles";
+export { spells } from "./profiles";
+import { resolveAction } from "./effects";
 import current from "./19.19.4.json";
 import previous from "./19.19.3.json";
 export const packs = [current, previous];
-export type Unit = { name: string; p: number; star: number; items: string[] };
+export type Unit = {
+  name: string;
+  p: number;
+  star: number;
+  items: string[];
+  estimate?: Estimate;
+};
 export type Plan = { version: string; seed: number; units: Unit[] };
 export const example: Plan = {
   version: current.version,
@@ -41,6 +50,7 @@ export function validate(s: Plan) {
         u.p >= 56 ||
         ![1, 2, 3].includes(u.star) ||
         !v.heroes.some((h) => h.name === u.name) ||
+        (u.estimate !== undefined && !validEstimate(u.estimate)) ||
         !Array.isArray(u.items) ||
         u.items.length > 3 ||
         u.items.some((i) => !v.items.some((e) => e.name === i)),
@@ -49,7 +59,6 @@ export function validate(s: Plan) {
     throw Error("阵容格式、版本、坐标或装备无效");
   return s;
 }
-export const spells = ["纳尔", "塔里克", "吉格斯", "佐伊", "拉克丝", "可酷伯"];
 export const supported = ["法师", "护卫", "天才", "舞者"];
 export function team(s: Plan, side: boolean) {
   const v = pack(s),
@@ -85,16 +94,47 @@ export function team(s: Plan, side: boolean) {
     const mage = tier("法师"),
       guard = tier("护卫"),
       dance = has("舞者") ? tier("舞者") : 0;
-    const hp = Math.round(h.hp * 1.8 ** (u.star - 1)) + sum("生命上限");
+    const count = (name: string) => u.items.filter((x) => x === name).length;
+    const hp = Math.round(
+      (Math.round(h.hp * 1.8 ** (u.star - 1)) + sum("生命上限")) *
+        (1 + 0.18 * count("狂徒铠甲")),
+    );
     return {
       ...h,
-      ...u,
+      name: u.name,
+      p: u.p,
+      star: u.star,
+      items: u.items,
+      estimate: u.estimate,
       side,
+      critSkill: count("无尽之刃") + count("珠光护手"),
+      manaHit: 5 * count("朔极之矛"),
+      baseSpeed: h.as,
+      speedTick: h.as * (0.07 * count("鬼索的狂暴之刃") + 0.03 * count("水银")),
+      apTick: 0.2 * count("大天使之杖"),
+      apFactor: 1 + 0.15 * count("班克斯的魔法帽"),
+      gun: 0.2 * count("海克斯科技枪刃"),
+      immune: count("水银") ? 72 : 0,
+      max: u.estimate && !h.max ? 100 : h.max,
+      mp: Math.min(
+        u.estimate && !h.max ? 100 : h.max,
+        h.mp + 10 * count("蓝霸符"),
+      ),
+      shields: [] as { value: number; end: number }[],
+      stun: 0,
+      weak: 0,
+      slow: 0,
+      casts: 0,
+      skillDmg: 0,
+      absorbed: 0,
+      shieldGiven: 0,
+      burst: 0,
+      period: 0,
       id: u.p,
       hp,
       cap: hp,
       shield: 0,
-      until: 0,
+
       regen: 0,
       next: 0,
       hits: 0,
@@ -105,8 +145,9 @@ export function team(s: Plan, side: boolean) {
       cost: h.cost * 3 ** (u.star - 1),
       ap:
         1 +
-        (sum("法术加成") +
-          (has("法师") ? [0, 25, 50, 80] : [0, 12, 18, 35])[mage]) /
+        ((sum("法术加成") +
+          (has("法师") ? [0, 25, 50, 80] : [0, 12, 18, 35])[mage]) *
+          (1 + 0.15 * count("班克斯的魔法帽"))) /
           100,
       power: 1 + sum("物理加成") / 100,
       ad: h.ad * 1.5 ** (u.star - 1),
@@ -136,7 +177,7 @@ export function dist(a: number, b: number) {
 }
 export const cells = Array.from({ length: 56 }, (_, i) => i);
 const near = cells.map((p) => cells.filter((t) => dist(p, t) === 1));
-type Actor = ReturnType<typeof team>["members"][number];
+export type Actor = ReturnType<typeof team>["members"][number];
 export type Frame = { t: number; units: Actor[]; events: string[] };
 export function run(s: Plan, seed = s.seed, record = true) {
   const units = [...team(s, true).members, ...team(s, false).members].sort(
@@ -152,25 +193,30 @@ export function run(s: Plan, seed = s.seed, record = true) {
   const label = (u: Actor) =>
     (u.side ? "蓝" : "红") + u.name + "#" + (u.id + 1);
   const snap = () => {
-    if (record) frames.push({ t, events, units: units.map((u) => ({ ...u })) });
+    if (record)
+      frames.push({
+        t,
+        events,
+        units: units.map((u) => ({
+          ...u,
+          shields: u.shields.map((x) => ({ ...x })),
+        })),
+      });
     events = [];
   };
   const alive = (side: boolean) =>
     units.filter((u) => u.side === side && u.hp > 0);
-  function heal(u: Actor, n: number) {
-    const amount = Math.min(u.cap - u.hp, Math.round(n));
-    if (amount > 0) {
-      u.hp += amount;
-      u.heal += amount;
-      if (record) events.push(label(u) + " 治疗 +" + amount);
-    }
-  }
   snap();
   for (t = 1; t <= 180; t++) {
     const queue = units.filter((u) => u.hp > 0);
     for (const u of queue) {
-      if (t >= u.until) u.shield = 0;
-      if (t % 4 === 0 && t <= u.regen) heal(u, [35, 45, 60][u.star - 1] * u.ap);
+      if (u.shield) {
+        u.shields = u.shields.filter((x) => x.end > t);
+        u.shield = u.shields.reduce((a, b) => a + b.value, 0);
+      }
+      if (t % 4 === 0) u.as += u.speedTick;
+      if (t % 20 === 0) u.ap += u.apTick * u.apFactor;
+
       u.life = t / 4;
     }
     while (queue.length) {
@@ -179,7 +225,21 @@ export function run(s: Plan, seed = s.seed, record = true) {
       const foes = alive(!u.side);
       if (!foes.length) break;
       u.mp = Math.min(u.max, u.mp + u.mana / 4);
-      if (t < u.next) continue;
+      const action = resolveAction({
+        u,
+        t,
+        foes,
+        alive,
+        rand,
+        log: record ? (msg: string) => events.push(msg) : undefined,
+        label,
+      });
+      action.pulse();
+      if (!foes.every((v) => v.hp > 0)) {
+        if (!alive(!u.side).length) break;
+        foes.splice(0, foes.length, ...alive(!u.side));
+      }
+      if (t < u.next || u.stun > t) continue;
       const distance = Math.min(...foes.map((v) => dist(u.p, v.p)));
       const choices = foes.filter((v) => dist(u.p, v.p) === distance);
       const target = choices[Math.floor(rand() * choices.length)];
@@ -195,90 +255,7 @@ export function run(s: Plan, seed = s.seed, record = true) {
         }
         continue;
       }
-      u.next = Math.max(t - 0.99, u.next) + 4 / Math.min(5, u.as);
-      const k = u.star - 1;
-      function hit(v: Actor, n: number, magic = false) {
-        if (!v.hp) return;
-        const res =
-          (magic ? v.mr : v.armor) +
-          (alive(v.side).some((a) => a.tags.includes("护卫")) ? v.guard : 0);
-        const raw = Math.round(
-          (n * (magic ? u.ap : u.power) * u.amp * v.reduce * 100) / (100 + res),
-        );
-        const block = Math.min(raw, v.shield),
-          amount = Math.min(v.hp, raw - block);
-        v.shield -= block;
-        v.hp -= amount;
-        v.taken += amount;
-        u.dmg += amount;
-        v.mp = Math.min(v.max, v.mp + amount * 0.05);
-        if (record)
-          events.push(
-            label(u) +
-              " → " +
-              label(v) +
-              " −" +
-              amount +
-              (block ? " 护盾吸收 " + block : "") +
-              (v.hp ? "" : " · 阵亡"),
-          );
-        heal(u, amount * u.vamp);
-      }
-      if (
-        u.max &&
-        u.mp >= u.max &&
-        spells.includes(u.name) &&
-        u.name !== "纳尔"
-      ) {
-        u.mp = 0;
-        if (record) events.push(label(u) + " 施法");
-        switch (u.name) {
-          case "吉格斯":
-            for (const v of foes)
-              if (dist(target.p, v.p) <= 1)
-                hit(
-                  v,
-                  (v === target ? [155, 235, 355] : [70, 105, 160])[k],
-                  true,
-                );
-            break;
-          case "拉克丝":
-          case "佐伊": {
-            const lux = u.name === "拉克丝";
-            const other = foes
-              .filter((v) => v !== target)
-              .sort((a, b) => dist(target.p, a.p) - dist(target.p, b.p))[0];
-            hit(target, (lux ? [300, 450, 675] : [470, 705, 1200])[k], true);
-            if (lux && other) hit(other, [160, 240, 360][k], true);
-            break;
-          }
-          case "塔里克": {
-            const ally = alive(u.side)
-              .filter((v) => v !== u && v.hp < v.cap)
-              .sort((a, b) => dist(a.p, u.p) - dist(b.p, u.p))[0];
-            for (const v of ally ? [u, ally] : [u]) {
-              v.shield = Math.round([275, 350, 500][k] * u.ap);
-              v.until = t + 16;
-              if (record) events.push(label(v) + " 护盾 +" + v.shield);
-            }
-            break;
-          }
-          case "可酷伯":
-            u.regen = t + 32;
-            break;
-        }
-      } else {
-        u.hits++;
-        if (u.name === "纳尔" && u.hits % 3 === 0) {
-          hit(target, [120, 180, 270][k]);
-          u.as += 0.063 * u.ap;
-          u.mp = 0;
-        } else {
-          hit(target, u.ad * (rand() < u.crit ? 1.4 : 1));
-          if (u.name === "吉格斯") hit(target, [33, 50, 75][k], true);
-          u.mp = Math.min(u.max, u.mp + (u.name === "纳尔" ? 1 : 10));
-        }
-      }
+      action.act(target);
     }
     snap();
     if (!alive(true).length || !alive(false).length) break;
@@ -300,4 +277,28 @@ export function interval(w: number, n: number) {
     c = (p + (z * z) / (2 * n)) / d,
     r = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
   return [Math.max(0, c - r), Math.min(1, c + r)];
+}
+
+export function gaps(s: Plan) {
+  const missing = s.units
+    .filter((u) => !u.estimate && !spells.includes(u.name))
+    .map((u) => u.name);
+  const items = s.units
+    .flatMap((u) => u.items)
+    .filter(
+      (n) =>
+        !passiveItems.includes(n) &&
+        pack(s).items.find((i) => i.name === n)?.recipe.length,
+    );
+  const traits = [true, false].flatMap((x) =>
+    team(s, x)
+      .tags.filter((t) => t.level && !supported.includes(t.name))
+      .map((t) => t.name),
+  );
+  return {
+    missing: [...new Set(missing)],
+    items: [...new Set(items)],
+    traits: [...new Set(traits)],
+    manual: s.units.filter((u) => u.estimate).map((u) => u.name),
+  };
 }
