@@ -110,12 +110,16 @@ export function Overlay({
         .slice(Math.max(0, tick - 2), tick + 1)
         .reverse()
         .map((f) =>
-          f.cues.map(({ from, to, kind, amount, crit }, i) => {
+          f.cues.map(({ from, to, kind, amount, crit, skillName }, i) => {
             const age = tick - f.t;
             if (age && (!playing || kind === "hit" || kind === "death"))
               return null;
             const [x, y] = point(from),
               [a, b] = point(to);
+            const pulses = f.cues.filter(
+              (c) => c.from === from && c.to === to && c.kind === kind,
+            );
+            const primary = pulses[0] === f.cues[i];
             const color = {
               hit: "#ffcb7a",
               spell: "#d2a2ff",
@@ -144,7 +148,7 @@ export function Overlay({
               kind === "death"
                 ? "阵亡"
                 : kind === "cast"
-                  ? "施法"
+                  ? skillName?.slice(0, 5) || "施法"
                   : kind === "stun"
                     ? "眩晕"
                     : kind === "shield"
@@ -157,11 +161,91 @@ export function Overlay({
               <g
                 key={f.t + "-" + i}
                 data-effect={kind}
+                data-skill={skillName}
                 opacity={1 - age * 0.26}
               >
                 {!age && (
                   <g>
-                    {from !== to && (
+                    {primary && kind === "spell" && pulses.length > 1 && (
+                      <text
+                        x={a + 28}
+                        y={b + 20}
+                        fill="#fff"
+                        stroke="#090f18"
+                        strokeWidth="3"
+                        paintOrder="stroke"
+                        fontSize="19"
+                      >
+                        ×{pulses.length}
+                      </text>
+                    )}
+                    {primary && kind === "shield" && (
+                      <path
+                        d={
+                          "M" +
+                          a +
+                          " " +
+                          (b - 42) +
+                          " l36 14 v27 q0 26 -36 44 q-36 -18 -36 -44 v-27Z"
+                        }
+                        fill="#69d8ff33"
+                        stroke="#a8eaff"
+                        strokeWidth="3"
+                      />
+                    )}
+                    {primary && kind === "heal" && (
+                      <path
+                        d={
+                          "M" +
+                          (a - 14) +
+                          " " +
+                          b +
+                          "h28 M" +
+                          a +
+                          " " +
+                          (b - 14) +
+                          "v28"
+                        }
+                        stroke="#7effae"
+                        strokeWidth="7"
+                      />
+                    )}
+                    {primary && kind === "stun" && (
+                      <ellipse
+                        cx={a}
+                        cy={b - 24}
+                        rx="30"
+                        ry="9"
+                        strokeDasharray="8 4"
+                        stroke="#ffd65d"
+                        strokeWidth="4"
+                        fill="none"
+                      />
+                    )}
+                    {primary &&
+                      kind === "spell" &&
+                      skillName === "电流冲击" && (
+                        <path
+                          d={
+                            "M" +
+                            x +
+                            " " +
+                            y +
+                            " L" +
+                            ((x + a) / 2 + 9) +
+                            " " +
+                            ((y + b) / 2 - 8) +
+                            " l-18 16 L" +
+                            a +
+                            " " +
+                            b
+                          }
+                          stroke="#affaff"
+                          strokeWidth="5"
+                          fill="none"
+                        />
+                      )}
+                    {primary && from !== to && (
                       <>
                         <path
                           d={"M" + x + " " + y + " L" + a + " " + b}
@@ -243,6 +327,9 @@ export function Ranking({ frame }: { frame: Frame }) {
             {u.name}{" "}
             <small>
               #{u.id + 1} {u.hp ? "" : "阵亡"}
+              <br />
+              {u.estimate ? "自定义" : u.skill} · {u.casts} 次{" "}
+              {u.hp && u.max > 0 ? " · " + Math.floor(u.mp) + "/" + u.max : ""}
             </small>
             <div className="meter">
               <div

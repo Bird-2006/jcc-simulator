@@ -26,7 +26,7 @@ try {
     fullPage: true,
   });
   await page.getByLabel(/仅看内置技能/).check();
-  assert.equal(await page.locator(".list button").count(), 20);
+  assert.equal(await page.locator(".list button").count(), 27);
   await page.getByText("编辑技能估算参数").click();
   await page.getByLabel("魔法基值").fill("150");
   await btn("应用参数").click();
@@ -84,6 +84,14 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  await page.getByLabel(/仅看内置技能/).uncheck();
+  const search = page.getByPlaceholder("搜索棋子、技能或羁绊");
+  await search.fill("滑板少女");
+  await page.locator(".list button").click();
+  await cell(0).click();
+  assert(await btn("▶　单局推演").isDisabled());
+  await search.fill("像多米诺被推翻");
+  assert.match(await page.locator(".list button").innerText(), /阿卡丽·Ⅱ/);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

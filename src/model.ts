@@ -78,7 +78,7 @@ export function team(s: Plan, side: boolean) {
     .sort((a, b) => b.level - a.level || b.n - a.n);
   const tier = (name: string) => tags.find((t) => t.name === name)?.level || 0;
   const members = units.map((u, i) => {
-    const h = heroes[i],
+    const h = { ...heroes[i], ...heroes[i].stars[u.star - 1] },
       has = (n: string) => h.tags.includes(n);
     const sum = (k: string) =>
       u.items.reduce(
@@ -96,11 +96,11 @@ export function team(s: Plan, side: boolean) {
       dance = has("舞者") ? tier("舞者") : 0;
     const count = (name: string) => u.items.filter((x) => x === name).length;
     const hp = Math.round(
-      (Math.round(h.hp * 1.8 ** (u.star - 1)) + sum("生命上限")) *
-        (1 + 0.18 * count("狂徒铠甲")),
+      (h.hp + sum("生命上限")) * (1 + 0.18 * count("狂徒铠甲")),
     );
     return {
       ...h,
+      skill: u.estimate ? "自定义" : h.skill,
       name: u.name,
       p: u.p,
       star: u.star,
@@ -158,7 +158,7 @@ export function team(s: Plan, side: boolean) {
           (1 + 0.15 * count("班克斯的魔法帽"))) /
           100,
       power: 1 + sum("物理加成") / 100,
-      ad: h.ad * 1.5 ** (u.star - 1),
+      ad: h.ad,
       crit: (h.crit + sum("暴击率")) / 100,
       as: h.as * (1 + (sum("攻击速度") + [0, 20, 35, 55][dance]) / 100),
       armor: h.armor + sum("护甲"),
@@ -189,6 +189,7 @@ export type Actor = ReturnType<typeof team>["members"][number];
 export type Cue = {
   from: number;
   to: number;
+  skillName?: string;
   kind: "hit" | "spell" | "heal" | "shield" | "cast" | "death" | "stun";
   amount: number;
   crit?: boolean;
@@ -249,7 +250,10 @@ export function run(s: Plan, seed = s.seed, record = true) {
       if (!foes.length) break;
       u.mp = Math.min(u.max, u.mp + u.mana / 4);
       const action = resolveAction({
-        emit: record ? (cue: Cue) => cues.push(cue) : undefined,
+        emit: record
+          ? (cue: Cue) =>
+              cues.push({ ...cue, skillName: u.estimate ? "自定义" : u.skill })
+          : undefined,
         u,
         t,
         foes,
@@ -263,11 +267,12 @@ export function run(s: Plan, seed = s.seed, record = true) {
         if (!alive(!u.side).length) break;
         foes.splice(0, foes.length, ...alive(!u.side));
       }
-      if (t < u.next || u.stun > t) continue;
+      if (u.stun > t || (t < u.next && !action.ready())) continue;
       const distance = Math.min(...foes.map((v) => dist(u.p, v.p)));
       const choices = foes.filter((v) => dist(u.p, v.p) === distance);
       const target = choices[Math.floor(rand() * choices.length)];
       if (distance > u.range) {
+        if (t < u.next) continue;
         const steps = near[u.p].filter(
           (p) =>
             dist(p, target.p) < distance &&

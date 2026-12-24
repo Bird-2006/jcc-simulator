@@ -12,7 +12,7 @@ import {
 import { batch } from "./batch";
 it("两个版本的基础数据有效", () => {
   for (const v of packs) {
-    expect(v.heroes.length).toBe(93);
+    expect(v.heroes.length).toBe(94);
     expect(v.items.length).toBe(44);
     for (const h of v.heroes)
       expect(h.hp > 0 && h.range > 0 && h.as > 0 && h.tags.length > 0).toBe(

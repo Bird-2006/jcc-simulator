@@ -144,7 +144,7 @@ export function resolveAction({
     if (u.name === "凯南" && t % 4 === 0 && around(u).length) {
       u.casts++;
       emit?.({ from: u.p, to: u.p, kind: "cast", amount: 0 });
-      log?.(label(u) + " 周期触发");
+      log?.(label(u) + " " + u.skill + " 周期触发");
       for (const v of around(u)) hit(v, [12, 18, 30][k]);
     }
     if (t !== u.period || t > u.regen) return;
@@ -159,19 +159,27 @@ export function resolveAction({
       for (const v of around(u, 2)) hit(v, [30, 45, 70][k]);
     }
   }
+  function ready() {
+    return !!(
+      u.max &&
+      u.mp >= u.max &&
+      !u.burst &&
+      u.regen < t &&
+      (custom ||
+        (spells.includes(u.name) && !["纳尔", "凯南"].includes(u.name)))
+    );
+  }
   function act(target: Actor) {
     const speed =
       u.as * (u.slow > t ? 0.8 : 1) +
       (u.burst ? (0.3 + 0.2 * u.ap) * u.baseSpeed : 0);
     u.next = Math.max(t - 0.99, u.next) + 4 / Math.min(4, speed);
-    const able =
-      custom || (spells.includes(u.name) && !["纳尔", "凯南"].includes(u.name));
-    if (!able || !u.max || u.mp < u.max || u.burst || u.regen >= t) {
+    if (!ready()) {
       u.hits++;
       if (!custom && u.name === "纳尔" && u.hits % 3 === 0) {
         u.casts++;
         emit?.({ from: u.p, to: u.p, kind: "cast", amount: 0 });
-        log?.(label(u) + " 第三击");
+        log?.(label(u) + " " + u.skill + " 第三击");
         hit(target, [120, 180, 270][k], false);
         u.as += 0.09 * u.baseSpeed * u.ap;
         u.mp = 0;
@@ -180,6 +188,10 @@ export function resolveAction({
           for (let i = 0; i < 3; i++) hit(target, [33, 50, 76][k], false);
           u.burst--;
         } else hit(target, u.ad, false, false);
+        if (!custom && u.name === "卡莎" && u.hits % 3 === 0) {
+          for (let i = 0; i < 3; i++)
+            hit(target, [35, 53, 85][k], false, true, [6, 9, 15][k] * u.ap);
+        }
         if (!custom && u.name === "吉格斯") hit(target, [33, 50, 75][k]);
         if (!custom && u.name === "古拉加斯" && t <= u.regen)
           hit(
@@ -199,7 +211,9 @@ export function resolveAction({
     u.mp = 0;
     u.casts++;
     emit?.({ from: u.p, to: u.p, kind: "cast", amount: 0 });
-    log?.(label(u) + (custom ? " 自定义" : "") + " 施法 #" + u.casts);
+    log?.(
+      label(u) + (custom ? " 自定义" : " " + u.skill) + " 施法 #" + u.casts,
+    );
     if (custom) {
       heal(u, custom.heal * u.ap);
       shield(u, custom.shield, custom.seconds);
@@ -318,10 +332,84 @@ export function resolveAction({
         shield(u, [300, 350, 475][k]);
         for (const v of around(target)) hit(v, [80, 120, 180][k]);
         break;
+      case "伊泽瑞尔":
+        for (const v of around(target)) {
+          const factor = v === target ? 1 : 0.33;
+          hit(
+            v,
+            [220, 330, 505][k] * factor,
+            false,
+            true,
+            [33, 50, 77][k] * u.ap * factor,
+          );
+        }
+        break;
+      case "卡尔萨斯": {
+        let factor = 1;
+        for (const v of [
+          target,
+          ...foes
+            .filter((v) => v !== target)
+            .sort((a, b) => dist(u.p, a.p) - dist(u.p, b.p)),
+        ]) {
+          hit(v, [440, 660, 1000][k] * factor);
+          if (v.hp) break;
+          factor *= 0.7;
+        }
+        break;
+      }
+      case "阿木木":
+        heal(u, [450, 575, 725][k] * u.ap);
+        for (const v of [...foes]
+          .sort((a, b) => dist(u.p, a.p) - dist(u.p, b.p))
+          .slice(0, 4)) {
+          hit(v, [100, 150, 240][k]);
+          stun(v, [1.25, 1.5, 1.75][k]);
+        }
+        break;
+      case "卡莎":
+        u.as += 0.15 * u.baseSpeed;
+        break;
+      case "辛德拉": {
+        const second = foes
+          .filter((v) =>
+            u.side
+              ? Math.floor(v.p / 7) < Math.floor(target.p / 7)
+              : Math.floor(v.p / 7) > Math.floor(target.p / 7),
+          )
+          .sort(
+            (a, b) =>
+              a.items.length - b.items.length ||
+              dist(target.p, a.p) - dist(target.p, b.p),
+          )[0];
+        hit(target, [365, 550, 890][k]);
+        if (second) hit(second, [115, 170, 275][k]);
+        break;
+      }
+      case "阿狸": {
+        const n = Math.min(14, 4 + 2 * u.casts);
+        if (n === 14) hit(target, [235, 350, 2000][k]);
+        const targets = n === 14 ? around(target, 2) : [target];
+        if (targets.length)
+          for (let i = 0; i < n; i++)
+            hit(targets[i % targets.length], [27, 40, 400][k]);
+        break;
+      }
+      case "蕾欧娜": {
+        shield(u, [625, 775, 1500][k]);
+        for (let i = 0; i < 7; i++) {
+          const targets = around(u, 2);
+          if (!targets.length) break;
+          const v = targets[i % targets.length];
+          hit(v, [50, 75, 1500][k]);
+          v.mr = Math.max(0, v.mr - 4);
+        }
+        break;
+      }
       case "艾希":
         u.burst = 6;
         break;
     }
   }
-  return { pulse, act };
+  return { pulse, act, ready };
 }

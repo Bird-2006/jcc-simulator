@@ -143,7 +143,7 @@ function App() {
     select(p);
   }
   function start() {
-    if (!ready) return;
+    if (!ready || (unknown.length && !experiment)) return;
     setFilm(run(s));
     seek(0);
     play(true);
@@ -268,7 +268,7 @@ function App() {
           </h2>
           <input
             className="w-full"
-            placeholder="搜索棋子或羁绊"
+            placeholder="搜索棋子、技能或羁绊"
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -310,7 +310,7 @@ function App() {
                 (h) =>
                   (!cost || cost === h.cost) &&
                   (!tag || h.tags.includes(tag)) &&
-                  [h.name, ...h.tags].join(" ").includes(query.trim()),
+                  [h.name, h.skill, ...h.tags].join(" ").includes(query.trim()),
               )
               .map((h) => (
                 <button
@@ -325,6 +325,11 @@ function App() {
                   </div>
                   <span>
                     {h.name}
+                    <small
+                      className={spells.includes(h.name) ? "cyan" : "rose"}
+                    >
+                      {h.skill} · {spells.includes(h.name) ? "部分" : "缺失"}
+                    </small>
                     <small>{h.tags.join(" · ")}</small>
                   </span>
                   {spells.includes(h.name) && <em>✦</em>}
@@ -612,7 +617,9 @@ function App() {
                 <div className="line flex-wrap">
                   <button
                     className="primary grow"
-                    disabled={!ready || busy}
+                    disabled={
+                      !ready || busy || (!!unknown.length && !experiment)
+                    }
                     onClick={start}
                   >
                     ▶　单局推演
@@ -652,7 +659,8 @@ function App() {
                 </label>
                 {unknown.length > 0 && (
                   <p className="rose">
-                    未建模，仅普攻：{unknown.map((u) => u.name).join("、")}
+                    以下棋子缺少技能，默认暂停推演。勾选实验估算后仅普攻：
+                    {unknown.map((u) => u.name).join("、")}
                   </p>
                 )}
                 {base && <Coverage plan={base} title="基准覆盖情况" />}
@@ -680,6 +688,10 @@ function App() {
                         : "仅普攻"}
                   </em>
                 </h3>
+                <p className="cyan">
+                  {focus.skill} · 资料 ID{" "}
+                  {v.heroes.find((h) => h.name === focus.name)?.id}
+                </p>
                 <p>{focus.tags.join(" · ")}</p>
                 <div className="line">
                   {[1, 2, 3].map((n) => (
@@ -817,7 +829,7 @@ function App() {
               <p>装备被动近似　{passiveItems.join("、")}。</p>
               <p>
                 技能近似　{spells.join("、")}。职业近似　{supported.join("、")}
-                。同名只取首个可显示形态，未校验同池可用性。
+                。阿卡丽分为两个可显示形态，未校验同池可用性。
               </p>
               <a
                 href="https://game.gtimg.cn/images/lol/act/jkzlk/js/config/versiondataconfig.js"

@@ -34,7 +34,7 @@ export function Research({
             onClick={() =>
               download(
                 {
-                  model: "0.3.1",
+                  model: "0.4.0",
                   experimental: true,
                   warning: "未经实战校准，仅用于模型比较",
                   coverage: base ? [gaps(s), gaps(base)] : [gaps(s)],
