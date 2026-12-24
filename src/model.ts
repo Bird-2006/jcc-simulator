@@ -131,6 +131,14 @@ export function team(s: Plan, side: boolean) {
       burst: 0,
       period: 0,
       id: u.p,
+      fans:
+        h.name === "古拉加斯"
+          ? 1 +
+            0.12 *
+              heroes.filter(
+                (hero, j) => hero.tags.includes("K/DA") && units[j].star === 3,
+              ).length
+          : 1,
       hp,
       cap: hp,
       shield: 0,

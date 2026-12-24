@@ -1,4 +1,4 @@
-import { dist, type Actor, type Cue } from "./model";
+import { cells, dist, type Actor, type Cue } from "./model";
 import { spells } from "./profiles";
 type Context = {
   emit?: (cue: Cue) => void;
@@ -24,6 +24,33 @@ export function resolveAction({
     custom = u.estimate;
   const around = (center: Actor, r = 1) =>
     foes.filter((v) => v.hp && dist(v.p, center.p) <= r);
+  // Project occupied hex centres onto the aim line. Use the hex inradius as the collision radius.
+  function firstOnLine(end: Actor) {
+    const xy = (p: number) => [
+      (p % 7) + (Math.floor(p / 7) % 2) * 0.5,
+      (Math.floor(p / 7) * Math.sqrt(3)) / 2,
+    ];
+    const [x, y] = xy(u.p),
+      [a, b] = xy(end.p),
+      dx = a - x,
+      dy = b - y,
+      len = Math.hypot(dx, dy);
+    let best = end,
+      along = len;
+    for (const v of foes) {
+      const [vx, vy] = xy(v.p),
+        d = ((vx - x) * dx + (vy - y) * dy) / len;
+      if (
+        d > 0 &&
+        d < along &&
+        Math.abs((vx - x) * dy - (vy - y) * dx) / len <= 0.5
+      ) {
+        best = v;
+        along = d;
+      }
+    }
+    return best;
+  }
   function heal(v: Actor, n: number) {
     const amount = Math.min(v.cap - v.hp, Math.round(n));
     if (amount > 0 && v.hp) {
@@ -33,8 +60,8 @@ export function resolveAction({
       log?.(label(u) + " 治疗 " + label(v) + " +" + amount);
     }
   }
-  function shield(v: Actor, n: number, seconds = 4) {
-    const value = Math.round(n * u.ap);
+  function shield(v: Actor, n: number, seconds = 4, flat = 0) {
+    const value = Math.round(n * u.ap + flat);
     if (!value) return;
     v.shields.push({ value, end: t + seconds * 4 });
     v.shields.sort((a, b) => a.end - b.end);
@@ -53,7 +80,7 @@ export function resolveAction({
     v.stun = Math.max(v.stun, t + seconds * 4);
     log?.(label(v) + " 眩晕 " + seconds + " 秒");
   }
-  function hit(v: Actor, n: number, magic = true, skill = true) {
+  function hit(v: Actor, n: number, magic = true, skill = true, flat = 0) {
     if (!v.hp || !n) return 0;
     const res =
       (magic ? v.mr : v.armor) +
@@ -62,12 +89,11 @@ export function resolveAction({
         : 0);
     const crit = (!skill || u.critSkill > 0) && rand() < u.crit;
     const reduction =
-      v.name === "凯南" && !v.estimate ? [6, 9, 14][v.star - 1] * v.ap : 0;
+      v.name === "凯南" && !v.estimate ? 7 + [6, 9, 14][v.star - 1] * v.ap : 0;
     const raw = Math.max(
       0,
       Math.round(
-        (n *
-          (magic ? u.ap : u.power) *
+        ((n * (magic ? u.ap : u.power) + flat) *
           (crit ? 1.4 + 0.1 * Math.max(0, u.critSkill - 1) : 1) *
           Math.max(0, u.amp - (u.weak > t ? 0.1 : 0)) *
           v.reduce *
@@ -123,8 +149,9 @@ export function resolveAction({
     }
     if (t !== u.period || t > u.regen) return;
     u.period += 4;
-    if (u.name === "可酷伯") heal(u, [35, 45, 60][k] * u.ap);
-    if (u.name === "古拉加斯") heal(u, [60, 66, 74][k] * u.ap);
+    if (u.name === "可酷伯") heal(u, [35, 45, 60][k] * u.ap + 0.01 * u.cap);
+    if (u.name === "古拉加斯")
+      heal(u, ([60, 66, 74][k] * u.ap + 0.02 * u.cap) * u.fans);
     if (u.name === "内瑟斯") {
       for (const a of alive(u.side))
         if (dist(a.p, u.p) <= 2)
@@ -134,7 +161,8 @@ export function resolveAction({
   }
   function act(target: Actor) {
     const speed =
-      u.as * (u.slow > t ? 0.8 : 1) + (u.burst ? 0.5 * u.baseSpeed * u.ap : 0);
+      u.as * (u.slow > t ? 0.8 : 1) +
+      (u.burst ? (0.3 + 0.2 * u.ap) * u.baseSpeed : 0);
     u.next = Math.max(t - 0.99, u.next) + 4 / Math.min(4, speed);
     const able =
       custom || (spells.includes(u.name) && !["纳尔", "凯南"].includes(u.name));
@@ -154,7 +182,13 @@ export function resolveAction({
         } else hit(target, u.ad, false, false);
         if (!custom && u.name === "吉格斯") hit(target, [33, 50, 75][k]);
         if (!custom && u.name === "古拉加斯" && t <= u.regen)
-          hit(target, [60, 80, 100][k]);
+          hit(
+            target,
+            [60, 80, 100][k] * u.fans,
+            true,
+            true,
+            0.06 * u.cap * u.fans,
+          );
         u.mp = Math.min(
           u.max,
           u.mp + (!custom && u.name === "纳尔" ? 1 : 10 + u.manaHit),
@@ -193,7 +227,12 @@ export function resolveAction({
         break;
       }
       case "佐伊":
-        hit(target, [470, 705, 1200][k]);
+        hit(
+          firstOnLine(
+            foes.reduce((a, b) => (dist(a.p, u.p) >= dist(b.p, u.p) ? a : b)),
+          ),
+          [470, 705, 1200][k],
+        );
         break;
       case "塔里克": {
         const ally = alive(u.side)
@@ -221,7 +260,7 @@ export function resolveAction({
           u.hp += gain;
           u.cap += gain;
         } else heal(u, [230, 300, 350][k] * u.ap);
-        const v = foes.reduce((a, b) => (a.dmg >= b.dmg ? a : b));
+        const v = firstOnLine(foes.reduce((a, b) => (a.dmg >= b.dmg ? a : b)));
         hit(v, [90, 135, 200][k]);
         stun(v);
         break;
@@ -245,7 +284,7 @@ export function resolveAction({
         for (let i = 0; i < 3; i++) hit(target, [74, 110, 165][k]);
         break;
       case "布隆":
-        shield(u, [275, 325, 375][k]);
+        shield(u, [275, 325, 375][k], 4, 0.1 * u.cap);
         for (const v of around(u)) {
           hit(v, [120, 180, 300][k]);
           stun(v);
@@ -259,7 +298,8 @@ export function resolveAction({
         const gain = Math.round([180, 230, 325][k] * u.ap);
         u.cap += gain;
         u.hp += gain;
-        for (const v of around(u)) hit(v, [100, 145, 240][k], false);
+        for (const v of around(u))
+          hit(v, [100, 145, 240][k], false, true, 0.08 * u.cap);
         break;
       }
       case "俄洛伊":
@@ -267,7 +307,10 @@ export function resolveAction({
         for (const v of around(target))
           if (
             v === target ||
-            (dist(v.p, u.p) === 2 && dist(v.p, target.p) === 1)
+            (dist(v.p, u.p) === 2 &&
+              dist(v.p, target.p) === 1 &&
+              cells.filter((p) => dist(p, u.p) === 1 && dist(p, v.p) === 1)
+                .length === 1)
           )
             hit(v, [120, 180, 270][k]);
         break;
