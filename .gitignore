@@ -23,3 +23,7 @@ Desktop.ini
 *.pfx
 id_rsa
 id_ed25519
+node_modules/
+dist/
+output/
+.playwright-cli/
